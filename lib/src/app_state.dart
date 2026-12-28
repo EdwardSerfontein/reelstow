@@ -80,6 +80,17 @@ class AppState extends ChangeNotifier {
   /// Asks the UI to bring a download into view (after a notification click).
   final ValueNotifier<int?> focusRequest = ValueNotifier(null);
 
+  /// A podcast episode or transcript spot to show (a link from Findstow).
+  final ValueNotifier<ReelstowLink?> linkRequest = ValueNotifier(null);
+
+  /// Act on `reelstow://…` links among a launch's arguments.
+  void openLinks(List<String> args) {
+    final link = args.map(ReelstowLink.parse).whereType<ReelstowLink>().firstOrNull;
+    if (link == null) return;
+    setSection(AppSection.podcasts);
+    linkRequest.value = link;
+  }
+
   /// Newest first.
   List<DownloadItem> get downloads {
     final list = _downloads.values.toList()
@@ -411,4 +422,31 @@ List<String> extractLinks(String text) {
     for (final m in _linkPattern.allMatches(text))
       if (seen.add(m.group(0)!)) m.group(0)!,
   ];
+}
+
+/// `reelstow://transcript?episode=<id>&at=<ms>[&find=<words>]` or `reelstow://episode?id=<id>`.
+class ReelstowLink {
+  const ReelstowLink({required this.episodeId, this.atMs, this.find, this.transcript = false});
+
+  final int episodeId;
+  final int? atMs;
+  final String? find;
+  final bool transcript;
+
+  static ReelstowLink? parse(String text) {
+    final t = text.trim();
+    if (!t.toLowerCase().startsWith('reelstow://')) return null;
+    final uri = Uri.tryParse(t);
+    if (uri == null) return null;
+    final q = uri.queryParameters;
+    final id = int.tryParse(q['episode'] ?? q['id'] ?? '');
+    if (id == null) return null;
+    final find = q['find'];
+    return ReelstowLink(
+      episodeId: id,
+      atMs: int.tryParse(q['at'] ?? ''),
+      find: find == null || find.trim().isEmpty ? null : find,
+      transcript: uri.host == 'transcript',
+    );
+  }
 }

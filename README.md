@@ -3,6 +3,10 @@
 A desktop video, audio and podcast downloader: Flutter UI + Rust core, driving yt-dlp, ffmpeg
 and Deno.
 
+## Works with Findstow
+
+[Findstow](https://github.com/EdwardSerfontein/findstow) searches Reelstow's transcripts, episode titles and show notes together with the other Stow apps, and opens a result here at the exact spot through a `reelstow://` link. Reelstow now runs as one window: starting it again, or opening a link while it's open, brings the open window forward.
+
 ## Features
 
 **New in 1.3**

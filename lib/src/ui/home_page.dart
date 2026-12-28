@@ -55,11 +55,38 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _input.addListener(() => setState(() {}));
     state.focusRequest.addListener(_onFocusRequest);
+    state.linkRequest.addListener(_onLink);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onLink());
+  }
+
+  /// Show the episode or transcript spot a Findstow link asked for.
+  Future<void> _onLink() async {
+    final link = state.linkRequest.value;
+    if (link == null || !mounted) return;
+    state.linkRequest.value = null;
+    try {
+      final e = await core.podcastEpisode(id: link.episodeId);
+      if (!mounted) return;
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      state.setSection(AppSection.podcasts);
+      state.podcasts.openShow(e.showId.toInt());
+      if (link.transcript) {
+        await showTranscript(context, state, e, atMs: link.atMs, find: link.find);
+      } else {
+        await showNotesDialog(context, e);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('That episode is no longer in Reelstow.')),
+      );
+    }
   }
 
   @override
   void dispose() {
     state.focusRequest.removeListener(_onFocusRequest);
+    state.linkRequest.removeListener(_onLink);
     _input.dispose();
     _inputFocus.dispose();
     _listSearch.dispose();
