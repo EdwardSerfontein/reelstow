@@ -8,6 +8,7 @@ import '../../format.dart';
 import '../../podcast_state.dart';
 import '../../rust/api/app.dart' as core;
 import '../../rust/api/types.dart';
+import '../../stow_links.dart';
 import 'podcast_widgets.dart';
 
 /// Search the directory or paste an address, then subscribe. Returns the new show.
@@ -312,6 +313,46 @@ class _TranscriberDialog extends StatelessWidget {
   }
 }
 
+/// Shows what went wrong when something couldn't be sent to another app.
+Future<void> tellIfFailed(BuildContext context, Future<String?> sending) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final problem = await sending;
+  if (problem != null) messenger.showSnackBar(SnackBar(content: Text(problem)));
+}
+
+/// Text that can be selected, copied and looked up in Findstow.
+class FindableArea extends StatefulWidget {
+  const FindableArea({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<FindableArea> createState() => _FindableAreaState();
+}
+
+class _FindableAreaState extends State<FindableArea> {
+  String _selected = '';
+
+  @override
+  Widget build(BuildContext context) => SelectionArea(
+    onSelectionChanged: (s) => _selected = s?.plainText ?? '',
+    contextMenuBuilder: (context, region) => AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: region.contextMenuAnchors,
+      buttonItems: [
+        ...region.contextMenuButtonItems,
+        if (_selected.trim().isNotEmpty && hasStowApp('Findstow'))
+          ContextMenuButtonItem(
+            label: 'Find in Findstow',
+            onPressed: () {
+              region.hideToolbar();
+              tellIfFailed(this.context, findEverywhere(_selected));
+            },
+          ),
+      ],
+    ),
+    child: widget.child,
+  );
+}
+
 /// An episode's show notes.
 Future<void> showNotesDialog(BuildContext context, PodcastEpisode e) => showDialog(
   context: context,
@@ -325,7 +366,28 @@ Future<void> showNotesDialog(BuildContext context, PodcastEpisode e) => showDial
           children: [
             Text(episodeMeta(e, withShow: true), style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 12),
-            SelectableText(e.description.isEmpty ? 'No notes for this episode.' : e.description),
+            FindableArea(
+              child: Text(e.description.isEmpty ? 'No notes for this episode.' : e.description),
+            ),
+            for (final link in extractLinks(e.description).take(20))
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+                      onPressed: () => core.openUrl(url: link),
+                      child: Text(link, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                  if (hasStowApp('Sitestow') && !isVideoLink(link))
+                    IconButton(
+                      tooltip: 'Save to Sitestow',
+                      iconSize: 18,
+                      onPressed: () => tellIfFailed(context, saveToSitestow(link)),
+                      icon: const Icon(Icons.bookmark_add_outlined),
+                    ),
+                ],
+              ),
           ],
         ),
       ),
@@ -459,7 +521,7 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
                   ? const Center(child: Text('No transcript yet.'))
                   : SingleChildScrollView(
                       controller: _scroll,
-                      child: SelectionArea(
+                      child: FindableArea(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -476,11 +538,14 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
                                     children: [
                                       SizedBox(
                                         width: 64,
-                                        child: Text(
-                                          formatAt(lines[i].startMs),
-                                          style: text.bodySmall?.copyWith(
-                                            color: scheme.primary,
-                                            fontFeatures: const [FontFeature.tabularFigures()],
+                                        child: _moment(
+                                          lines[i],
+                                          Text(
+                                            formatAt(lines[i].startMs),
+                                            style: text.bodySmall?.copyWith(
+                                              color: scheme.primary,
+                                              fontFeatures: const [FontFeature.tabularFigures()],
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -521,6 +586,28 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
       ],
     );
   }
+
+  /// The time of a line: click it to keep that moment in a project.
+  Widget _moment(TranscriptLine l, Widget time) => !hasStowApp('Homestow')
+      ? time
+      : Tooltip(
+          message: 'Add this moment to a project',
+          child: InkWell(
+            onTap: () => tellIfFailed(
+              context,
+              addToProject(
+                title: '${widget.episode.title}, at ${formatAt(l.startMs)}',
+                from: widget.episode.showTitle,
+                text: l.text,
+                link: stowLink('reelstow://transcript', {
+                  'episode': '${widget.episode.id}',
+                  'at': '${l.startMs}',
+                }),
+              ),
+            ),
+            child: time,
+          ),
+        );
 
   /// Wrap each case-insensitive occurrence of q in [ ].
   String _mark(String s, String q) {

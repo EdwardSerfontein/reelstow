@@ -8,6 +8,7 @@ import 'package:windows_taskbar/windows_taskbar.dart';
 import 'podcast_state.dart';
 import 'rust/api/app.dart' as core;
 import 'rust/api/types.dart';
+import 'stow_links.dart';
 
 bool isActiveStatus(DownloadStatus s) =>
     s == DownloadStatus.queued ||
@@ -83,8 +84,19 @@ class AppState extends ChangeNotifier {
   /// A podcast episode or transcript spot to show (a link from Findstow).
   final ValueNotifier<ReelstowLink?> linkRequest = ValueNotifier(null);
 
+  /// A web address to look at (sent by another Stow app).
+  final ValueNotifier<String?> addRequest = ValueNotifier(null);
+
   /// Act on `reelstow://…` links among a launch's arguments.
   void openLinks(List<String> args) {
+    final url = args.map((a) => stowValue(a, 'reelstow://add', 'url')).nonNulls.firstOrNull;
+    if (url != null) {
+      if (isWebLink(url)) {
+        setSection(AppSection.downloads);
+        addRequest.value = url;
+      }
+      return;
+    }
     final link = args.map(ReelstowLink.parse).whereType<ReelstowLink>().firstOrNull;
     if (link == null) return;
     setSection(AppSection.podcasts);

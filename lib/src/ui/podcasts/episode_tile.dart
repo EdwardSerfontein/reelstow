@@ -5,6 +5,7 @@ import '../../format.dart';
 import '../../podcast_state.dart';
 import '../../rust/api/app.dart' as core;
 import '../../rust/api/types.dart';
+import '../../stow_links.dart';
 import 'podcast_dialogs.dart';
 import 'podcast_widgets.dart';
 
@@ -278,6 +279,15 @@ class EpisodeTile extends StatelessWidget {
                 await pods.cancelTranscription(e);
               case 'transcript':
                 await showTranscript(context, app, e);
+              case 'project':
+                await tellIfFailed(
+                  context,
+                  addToProject(
+                    title: e.title,
+                    from: e.showTitle,
+                    link: stowLink('reelstow://episode', {'id': '${e.id}'}),
+                  ),
+                );
               case 'page':
                 await core.openUrl(url: e.link);
               case 'delete':
@@ -297,6 +307,8 @@ class EpisodeTile extends StatelessWidget {
               const PopupMenuItem(value: 'stop-transcribe', child: Text('Stop transcribing')),
             if (e.transcript == TranscriptState.done)
               const PopupMenuItem(value: 'transcript', child: Text('Read the transcript')),
+            if (hasStowApp('Homestow'))
+              const PopupMenuItem(value: 'project', child: Text('Add to a project…')),
             if (e.link.isNotEmpty)
               const PopupMenuItem(value: 'page', child: Text('Open the episode\'s page')),
             if (e.filePath != null) const PopupMenuItem(value: 'delete', child: Text('Delete the download')),
