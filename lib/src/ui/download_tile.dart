@@ -27,6 +27,7 @@ class DownloadTile extends StatelessWidget {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: const Text('The file was moved or deleted.'),
+        persist: false,
         action: SnackBarAction(label: 'Download again', onPressed: () => state.retry(item)),
       ));
       return;

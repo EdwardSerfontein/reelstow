@@ -7,6 +7,12 @@ and Deno.
 
 [Findstow](https://github.com/EdwardSerfontein/findstow) searches Reelstow's transcripts, episode titles and show notes together with the other Stow apps, and opens a result here at the exact spot through a `reelstow://` link. Reelstow now runs as one window: starting it again, or opening a link while it's open, brings the open window forward.
 
+## Works with the other Stow apps (new in 1.4)
+
+- [Homestow](https://github.com/EdwardSerfontein/homestow) and Sitestow can send a video's address here, with a `reelstow://add?url=` link.
+- Show notes list their links, each with **Save to Sitestow**. Selected words have **Find in Findstow**.
+- **Add to a project** (in Homestow) an episode, or one moment: click its time in the transcript.
+
 ## Features
 
 **New in 1.3**

@@ -89,6 +89,7 @@ class _PodcastsPageState extends State<PodcastsPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Text('Podcast list saved'),
+        persist: false,
         action: SnackBarAction(label: 'Show', onPressed: () => widget.app.reveal(path)),
       ),
     );

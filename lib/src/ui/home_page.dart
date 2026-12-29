@@ -56,7 +56,25 @@ class _HomePageState extends State<HomePage> {
     _input.addListener(() => setState(() {}));
     state.focusRequest.addListener(_onFocusRequest);
     state.linkRequest.addListener(_onLink);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _onLink());
+    state.addRequest.addListener(_onAdd);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _onLink();
+      _onAdd();
+    });
+  }
+
+  /// Look at an address another Stow app sent, as if it was pasted here.
+  Future<void> _onAdd() async {
+    final url = state.addRequest.value;
+    if (url == null || !mounted) return;
+    state.addRequest.value = null;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    _input.text = url;
+    // Just started: the download tools may still be getting ready, or another link be busy.
+    for (var i = 0; i < 60 && mounted && (_busy || !state.toolsReady); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    if (mounted && _input.text == url) await _go();
   }
 
   /// Show the episode or transcript spot a Findstow link asked for.
@@ -87,6 +105,7 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     state.focusRequest.removeListener(_onFocusRequest);
     state.linkRequest.removeListener(_onLink);
+    state.addRequest.removeListener(_onAdd);
     _input.dispose();
     _inputFocus.dispose();
     _listSearch.dispose();
