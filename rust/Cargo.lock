@@ -1762,7 +1762,7 @@ dependencies = [
 
 [[package]]
 name = "rust_lib_reelstow"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "anyhow",
  "dirs",

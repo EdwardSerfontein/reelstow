@@ -573,13 +573,20 @@ fn run_job_inner(mgr: &'static Manager, id: i64) -> Result<Option<String>> {
     if item.is_playlist && !paths.is_empty() {
         return Ok(file_path);
     }
-    if !errors.is_empty() {
-        bail!(errors.join("\n"));
+    let msg = if !errors.is_empty() {
+        errors.join("\n")
+    } else if !last_lines.is_empty() {
+        last_lines.join("\n")
+    } else {
+        format!("yt-dlp exited with {status}")
+    };
+    // The browser's sign-in couldn't be read: try once more without it (the next
+    // arguments leave it out, so this doesn't repeat).
+    if ytdlp::note_sign_in_problem(&args, &msg) {
+        mgr.update(id, false, |it| it.stage = "Trying without the browser sign-in".into());
+        return run_job_inner(mgr, id);
     }
-    if !last_lines.is_empty() {
-        bail!(last_lines.join("\n"));
-    }
-    bail!("yt-dlp exited with {status}")
+    bail!(msg)
 }
 
 /// A podcast episode: a plain file download (resumable), then tags.

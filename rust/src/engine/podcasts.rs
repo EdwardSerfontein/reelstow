@@ -1618,6 +1618,10 @@ fn fetch_web_audio(
     let saved = saved.filter(|p| p.is_file());
     let (true, Some(saved)) = (status.success(), saved) else {
         let msg = errors.join("\n");
+        // The browser's sign-in couldn't be read: try once more without it.
+        if ytdlp::note_sign_in_problem(&args, &msg) {
+            return fetch_web_audio(url, base, progress, stop);
+        }
         bail!("{}", ytdlp::friendly_error(if msg.is_empty() { "yt-dlp could not download this video" } else { &msg }));
     };
     let size = std::fs::metadata(&saved).map(|m| m.len() as i64).unwrap_or(0);

@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Result};
 use serde_json::Value;
@@ -17,11 +19,104 @@ pub const PROGRESS_TAG: &str = "GWP|";
 /// Arguments every yt-dlp call gets, including the user's network settings.
 pub fn base_args(settings: &AppSettings) -> Vec<String> {
     let mut args = tool_args();
-    if !settings.cookies_browser.trim().is_empty() {
+    if let Some(browser) = sign_in_browser(settings) {
         args.push("--cookies-from-browser".into());
-        args.push(settings.cookies_browser.trim().to_lowercase());
+        args.push(browser);
     }
     args
+}
+
+/// A browser whose sign-in yt-dlp couldn't read: its name, whether that lasts, and when.
+static UNREADABLE: Mutex<Option<(String, bool, Instant)>> = Mutex::new(None);
+
+/// The browser chosen in Settings when yt-dlp was last started (none: don't sign in).
+static CHOSEN: Mutex<Option<String>> = Mutex::new(None);
+
+/// How long a browser that had its sign-in file open is left out before trying it again.
+const BUSY_PAUSE: Duration = Duration::from_secs(120);
+
+/// Whether a yt-dlp error says the browser's sign-in couldn't be read. `Some(true)` when
+/// trying again won't help (the browser locks it, as Chrome does, or isn't installed);
+/// `Some(false)` when the browser had the file open.
+pub fn sign_in_problem(msg: &str) -> Option<bool> {
+    let l = msg.to_lowercase();
+    if l.contains("could not copy") && l.contains("cookie") {
+        Some(false)
+    } else if l.contains("failed to decrypt")
+        || l.contains("dpapi")
+        || l.contains("app-bound")
+        || (l.contains("could not find") && l.contains("cookies database"))
+        || l.contains("unsupported browser")
+    {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+fn chosen_browser(settings: &AppSettings) -> Option<String> {
+    Some(settings.cookies_browser.trim().to_lowercase()).filter(|b| !b.is_empty())
+}
+
+/// The browser to take the sign-in from: the chosen one, unless it couldn't be read.
+pub fn sign_in_browser(settings: &AppSettings) -> Option<String> {
+    let browser = chosen_browser(settings);
+    *CHOSEN.lock().unwrap() = browser.clone();
+    let browser = browser?;
+    match &*UNREADABLE.lock().unwrap() {
+        Some((b, lasting, at)) if *b == browser && (*lasting || at.elapsed() < BUSY_PAUSE) => None,
+        _ => Some(browser),
+    }
+}
+
+/// When a call that used a browser's sign-in failed because it couldn't be read, remember
+/// that (so later calls leave it out) and return true: the call is worth making again.
+pub fn note_sign_in_problem(args: &[String], msg: &str) -> bool {
+    let Some(i) = args.iter().position(|a| a == "--cookies-from-browser") else {
+        return false;
+    };
+    let Some(lasting) = sign_in_problem(msg) else {
+        return false;
+    };
+    let browser = args.get(i + 1).cloned().unwrap_or_default();
+    *UNREADABLE.lock().unwrap() = Some((browser, lasting, Instant::now()));
+    true
+}
+
+/// The same arguments without the browser sign-in.
+pub fn without_sign_in(args: &[String]) -> Vec<String> {
+    let mut out = Vec::with_capacity(args.len());
+    let mut skip = false;
+    for a in args {
+        if skip {
+            skip = false;
+        } else if a == "--cookies-from-browser" {
+            skip = true;
+        } else {
+            out.push(a.clone());
+        }
+    }
+    out
+}
+
+/// The chosen browser, when its sign-in can't be read however often we try.
+fn locked_browser() -> Option<String> {
+    let chosen = CHOSEN.lock().unwrap().clone();
+    match &*UNREADABLE.lock().unwrap() {
+        Some((b, true, _)) if chosen.as_deref() == Some(b.as_str()) => Some(b.clone()),
+        _ => None,
+    }
+}
+
+fn browser_label(b: &str) -> String {
+    match b {
+        "edge" => "Edge".into(),
+        "chromium" => "Chromium".into(),
+        _ => {
+            let mut c = b.chars();
+            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+        }
+    }
 }
 
 fn tool_args() -> Vec<String> {
@@ -44,15 +139,28 @@ pub(crate) fn run_json(args: &[String]) -> Result<Value> {
     if !ytdlp.exists() {
         bail!("yt-dlp is not installed yet");
     }
-    let out = hidden_command(&ytdlp)
-        .args(args)
-        .env("PYTHONIOENCODING", "utf-8")
-        .output()?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        bail!("{}", friendly_error(&clean_error(&err)));
+    let run = |args: &[String]| -> Result<std::result::Result<Vec<u8>, String>> {
+        let out = hidden_command(&ytdlp)
+            .args(args)
+            .env("PYTHONIOENCODING", "utf-8")
+            .output()?;
+        Ok(if out.status.success() {
+            Ok(out.stdout)
+        } else {
+            Err(clean_error(&String::from_utf8_lossy(&out.stderr)))
+        })
+    };
+    let mut result = run(args)?;
+    // The browser's sign-in couldn't be read: most things work without it.
+    if let Err(msg) = &result {
+        if note_sign_in_problem(args, msg) {
+            result = run(&without_sign_in(args))?;
+        }
     }
-    serde_json::from_slice(&out.stdout).map_err(|e| anyhow!("could not read yt-dlp output: {e}"))
+    match result {
+        Ok(stdout) => serde_json::from_slice(&stdout).map_err(|e| anyhow!("could not read yt-dlp output: {e}")),
+        Err(msg) => bail!("{}", friendly_error(&msg)),
+    }
 }
 
 pub fn analyze(url: &str, allow_playlist: bool, settings: &AppSettings) -> Result<MediaInfo> {
@@ -105,26 +213,49 @@ fn best_thumbnail(v: &Value) -> Option<String> {
 /// Turn yt-dlp's technical messages into advice a user can act on.
 pub fn friendly_error(msg: &str) -> String {
     let l = msg.to_lowercase();
+    let locked = locked_browser();
     let hint = if l.contains("not a bot") || l.contains("sign in to confirm") {
-        "YouTube wants a signed-in browser. In Settings, choose a browser under \"Use sign-in from\" (Firefox works best), then retry."
+        match &locked {
+            Some(b) if b != "firefox" => format!(
+                "YouTube wants a signed-in browser, but {} locks its sign-in so other programs can't read it. \
+                 Wait a while and retry (YouTube often stops asking after a break), or sign in to YouTube in Firefox \
+                 and choose Firefox in Settings under \"Use sign-in from\".",
+                browser_label(b)
+            ),
+            Some(_) => "YouTube wants a signed-in browser, but Firefox's sign-in couldn't be found. \
+                 Sign in to YouTube in Firefox, or wait a while and retry: YouTube often stops asking after a break."
+                .to_string(),
+            None => "YouTube wants a signed-in browser. Wait a while and retry (YouTube often stops asking after a break), \
+                 or sign in to YouTube in Firefox and choose Firefox in Settings under \"Use sign-in from\"."
+                .to_string(),
+        }
+    } else if let Some(lasting) = sign_in_problem(msg) {
+        let b = locked.as_deref().map(browser_label).unwrap_or_else(|| "That browser".into());
+        if lasting {
+            format!(
+                "{b}'s sign-in can't be read: it's locked so other programs can't use it (closing the browser doesn't help), \
+                 or the browser isn't installed. In Settings, choose Firefox under \"Use sign-in from\", or don't sign in."
+            )
+        } else {
+            "The browser has its sign-in file open. Close the browser completely and retry, or choose Firefox in Settings."
+                .to_string()
+        }
     } else if l.contains("age") && (l.contains("restricted") || l.contains("confirm your age") || l.contains("inappropriate")) {
-        "This video is age-restricted. In Settings, choose a browser you're signed in with under \"Use sign-in from\", then retry."
+        "This video is age-restricted. In Settings, choose a browser you're signed in with under \"Use sign-in from\", then retry.".to_string()
     } else if l.contains("private video") || l.contains("members-only") || l.contains("join this channel") {
-        "This video is private or for members only. Sign in with an account that can watch it and choose that browser in Settings."
-    } else if l.contains("could not copy") && l.contains("cookie") || l.contains("failed to decrypt") {
-        "Couldn't read that browser's sign-in. Close the browser completely, or pick Firefox in Settings."
+        "This video is private or for members only. Sign in with an account that can watch it and choose that browser in Settings.".to_string()
     } else if l.contains("unsupported url") {
-        "This site or link isn't supported. Check the link is a page with a video on it."
+        "This site or link isn't supported. Check the link is a page with a video on it.".to_string()
     } else if l.contains("http error 403") || l.contains("forbidden") {
-        "The site refused the download. Try again; if it keeps failing, use Settings > Update all to get the newest yt-dlp."
+        "The site refused the download. Try again; if it keeps failing, use Settings > Update all to get the newest yt-dlp.".to_string()
     } else if l.contains("video unavailable") || l.contains("is unavailable") || l.contains("has been removed") || l.contains("not available") {
-        "The video is unavailable: removed, region-blocked or not public."
+        "The video is unavailable: removed, region-blocked or not public.".to_string()
     } else if l.contains("getaddrinfo") || l.contains("timed out") || l.contains("connection") && l.contains("refused") || l.contains("network is unreachable") {
-        "Network problem. Check your internet connection and retry."
+        "Network problem. Check your internet connection and retry.".to_string()
     } else if l.contains("no space left") || l.contains("disk full") {
-        "The disk is full. Free some space or choose another download folder in Settings."
+        "The disk is full. Free some space or choose another download folder in Settings.".to_string()
     } else if l.contains("is live") && l.contains("will begin") || l.contains("premieres in") {
-        "This live stream or premiere hasn't started yet."
+        "This live stream or premiere hasn't started yet.".to_string()
     } else {
         return msg.to_string();
     };
@@ -719,5 +850,32 @@ mod tests {
         let m = friendly_error("[youtube] abc: Sign in to confirm you're not a bot.");
         assert!(m.starts_with("YouTube wants a signed-in browser"));
         assert_eq!(friendly_error("weird"), "weird");
+    }
+
+    #[test]
+    fn unreadable_sign_in_is_left_out() {
+        let dpapi = "Failed to decrypt with DPAPI. See  https://github.com/yt-dlp/yt-dlp/issues/10927  for more info";
+        assert_eq!(sign_in_problem(dpapi), Some(true));
+        assert_eq!(sign_in_problem("could not find firefox cookies database in \"C:\\x\""), Some(true));
+        assert_eq!(sign_in_problem("Could not copy Chrome cookie database. See ..."), Some(false));
+        assert_eq!(sign_in_problem("Sign in to confirm you're not a bot"), None);
+
+        let mut st = settings();
+        st.cookies_browser = "TestBrowser".into();
+        let a = base_args(&st);
+        assert!(has_pair(&a, "--cookies-from-browser", "testbrowser"));
+        let bare = without_sign_in(&a);
+        assert!(!bare.iter().any(|x| x == "--cookies-from-browser" || x == "testbrowser"));
+        assert_eq!(bare.len(), a.len() - 2);
+
+        // Without a sign-in in the call, nothing is noted.
+        assert!(!note_sign_in_problem(&bare, dpapi));
+        assert!(has_pair(&base_args(&st), "--cookies-from-browser", "testbrowser"));
+        // Other errors aren't about the sign-in.
+        assert!(!note_sign_in_problem(&a, "Video unavailable"));
+        // A locked sign-in is noted, and later calls leave it out.
+        assert!(note_sign_in_problem(&a, dpapi));
+        assert!(!base_args(&st).iter().any(|x| x == "--cookies-from-browser"));
+        assert!(friendly_error(dpapi).starts_with("Testbrowser's sign-in can't be read"));
     }
 }

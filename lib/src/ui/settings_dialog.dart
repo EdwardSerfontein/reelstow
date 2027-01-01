@@ -25,7 +25,7 @@ const _speedLimits = <(int, String)>[
 const _browsers = <(String, String)>[
   ('', "Don't sign in"),
   ('firefox', 'Firefox'),
-  ('chrome', 'Chrome'),
+  ('chrome', 'Chrome (usually locked)'),
   ('edge', 'Edge'),
   ('brave', 'Brave'),
   ('opera', 'Opera'),
@@ -120,7 +120,9 @@ class SettingsDialog extends StatelessWidget {
                       const Expanded(
                         child: Text('Use sign-in from\n'
                             'For age-restricted, members-only or "not a bot" checks. '
-                            'Reads that browser\'s cookies on this PC only.'),
+                            'Reads that browser\'s cookies on this PC only. Firefox works best: '
+                            'Chrome locks its sign-in, so Reelstow usually can\'t read it '
+                            '(downloads then go ahead without it).'),
                       ),
                       DropdownButton<String>(
                         value: _browsers.any((e) => e.$1 == s.cookiesBrowser)
