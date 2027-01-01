@@ -99,6 +99,32 @@ pub fn without_sign_in(args: &[String]) -> Vec<String> {
     out
 }
 
+/// Whether a link is on YouTube (which blocks connections that download a lot quickly).
+pub fn is_youtube(url: &str) -> bool {
+    let host = reqwest::Url::parse(url.trim())
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.to_lowercase()))
+        .unwrap_or_default();
+    host == "youtu.be" || host == "youtube.com" || host.ends_with(".youtube.com")
+}
+
+/// Pauses that go easy on YouTube, so it doesn't take a run of downloads for a bot.
+/// A playlist waits a few seconds before each video; a single video only slows its
+/// requests a little. `series`: one of several videos fetched one after another.
+pub fn youtube_pacing(series: bool) -> Vec<String> {
+    let mut a: Vec<String> = ["--sleep-requests", "0.75"].map(String::from).to_vec();
+    if series {
+        a.extend(["--sleep-interval", "5", "--max-sleep-interval", "12", "--sleep-subtitles", "2"].map(String::from));
+    }
+    a
+}
+
+/// yt-dlp's "Sleeping 7.00 seconds ..." line, before the next video of a playlist.
+pub fn is_pause_line(line: &str) -> bool {
+    let l = line.trim_start().trim_start_matches("[download]").trim_start();
+    l.starts_with("Sleeping ") && l.contains("seconds")
+}
+
 /// The chosen browser, when its sign-in can't be read however often we try.
 fn locked_browser() -> Option<String> {
     let chosen = CHOSEN.lock().unwrap().clone();
@@ -215,19 +241,29 @@ pub fn friendly_error(msg: &str) -> String {
     let l = msg.to_lowercase();
     let locked = locked_browser();
     let hint = if l.contains("not a bot") || l.contains("sign in to confirm") {
-        match &locked {
-            Some(b) if b != "firefox" => format!(
-                "YouTube wants a signed-in browser, but {} locks its sign-in so other programs can't read it. \
-                 Wait a while and retry (YouTube often stops asking after a break), or sign in to YouTube in Firefox \
-                 and choose Firefox in Settings under \"Use sign-in from\".",
+        const BLOCKED: &str = "YouTube is blocking downloads from your internet connection for now: it takes this PC \
+             for a bot. This often happens after many downloads in a row, and isn't a fault in Reelstow. It usually \
+             ends after a few hours without YouTube downloads, so retrying straight away won't help. Podcasts and \
+             other sites still work.";
+        let signed_in = CHOSEN.lock().unwrap().clone().filter(|_| locked.is_none());
+        match (&locked, signed_in) {
+            (Some(b), _) if b != "firefox" => format!(
+                "{BLOCKED} Signing in would get past it, but {} locks its sign-in so Reelstow can't use it: \
+                 sign in to YouTube in Firefox and choose Firefox in Settings under \"Use sign-in from\".",
                 browser_label(b)
             ),
-            Some(_) => "YouTube wants a signed-in browser, but Firefox's sign-in couldn't be found. \
-                 Sign in to YouTube in Firefox, or wait a while and retry: YouTube often stops asking after a break."
-                .to_string(),
-            None => "YouTube wants a signed-in browser. Wait a while and retry (YouTube often stops asking after a break), \
-                 or sign in to YouTube in Firefox and choose Firefox in Settings under \"Use sign-in from\"."
-                .to_string(),
+            (Some(_), _) => format!(
+                "{BLOCKED} Signing in would get past it, but Firefox's sign-in couldn't be found: \
+                 install Firefox and sign in to YouTube there."
+            ),
+            (None, Some(b)) => format!(
+                "{BLOCKED} Reelstow used {}'s sign-in: check you're signed in to YouTube in that browser.",
+                browser_label(&b)
+            ),
+            (None, None) => format!(
+                "{BLOCKED} To get past it now, sign in to YouTube in Firefox and choose Firefox in Settings under \
+                 \"Use sign-in from\"."
+            ),
         }
     } else if let Some(lasting) = sign_in_problem(msg) {
         let b = locked.as_deref().map(browser_label).unwrap_or_else(|| "That browser".into());
@@ -501,6 +537,9 @@ pub fn download_args(item: &DownloadItem, settings: &AppSettings, filepath_log: 
     if settings.speed_limit_kbps > 0 {
         a.push("--limit-rate".into());
         a.push(format!("{}K", settings.speed_limit_kbps));
+    }
+    if is_youtube(url) {
+        a.extend(youtube_pacing(is_playlist));
     }
     a.extend(
         [
@@ -848,8 +887,36 @@ mod tests {
     #[test]
     fn friendly_errors_explain_bot_check() {
         let m = friendly_error("[youtube] abc: Sign in to confirm you're not a bot.");
-        assert!(m.starts_with("YouTube wants a signed-in browser"));
+        assert!(m.starts_with("YouTube is blocking downloads from your internet connection"));
         assert_eq!(friendly_error("weird"), "weird");
+    }
+
+    #[test]
+    fn youtube_downloads_are_paced() {
+        assert!(is_youtube("https://www.youtube.com/watch?v=abc"));
+        assert!(is_youtube("https://youtube.com/playlist?list=PL1"));
+        assert!(is_youtube("https://music.youtube.com/watch?v=abc"));
+        assert!(is_youtube("https://youtu.be/abc"));
+        assert!(!is_youtube("https://notyoutube.com/x"));
+        assert!(!is_youtube("https://media.blubrry.com/x.mp3"));
+
+        let yt = |playlist: bool| {
+            let mut it = item("a:mp3", DownloadOptions::default(), playlist);
+            it.url = "https://www.youtube.com/playlist?list=PL1".into();
+            download_args(&it, &settings(), Path::new("C:/log"))
+        };
+        let list = yt(true);
+        assert!(has_pair(&list, "--sleep-interval", "5"));
+        assert!(has_pair(&list, "--sleep-requests", "0.75"));
+        let one = yt(false);
+        assert!(has_pair(&one, "--sleep-requests", "0.75"));
+        assert!(!one.iter().any(|a| a == "--sleep-interval"));
+        // Other sites aren't slowed down.
+        let other = download_args(&item("a:mp3", DownloadOptions::default(), true), &settings(), Path::new("C:/log"));
+        assert!(!other.iter().any(|a| a.starts_with("--sleep")));
+
+        assert!(is_pause_line("[download] Sleeping 7.00 seconds ..."));
+        assert!(!is_pause_line("[download] Destination: x.mp3"));
     }
 
     #[test]

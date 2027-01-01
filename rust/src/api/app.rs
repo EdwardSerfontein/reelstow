@@ -3,7 +3,7 @@
 use anyhow::Result;
 
 use crate::api::types::*;
-use crate::engine::{manager, paths, podcasts, tools, ytdlp};
+use crate::engine::{albums, manager, paths, podcasts, tools, ytdlp};
 use crate::frb_generated::StreamSink;
 
 #[flutter_rust_bridge::frb(init)]
@@ -96,6 +96,35 @@ pub fn list_downloads() -> Result<Vec<DownloadItem>> {
 
 pub fn enqueue_download(req: DownloadRequest) -> Result<i64> {
     manager::get()?.enqueue(req)
+}
+
+/// Albums (and EPs) matching the words, from Apple's iTunes catalogue.
+pub fn find_albums(query: String) -> Result<Vec<AlbumFound>> {
+    albums::find(&query)
+}
+
+/// An album's songs, in order.
+pub fn album_tracks(id: String) -> Result<AlbumDetail> {
+    albums::detail(&id)
+}
+
+/// Queues an album: its songs are fetched from YouTube, SoundCloud or the Internet Archive,
+/// wherever each one is found, and saved in the chosen sound format with the album's tags.
+pub fn download_album(album: AlbumDetail, preset_key: String, preset_label: String) -> Result<i64> {
+    let mgr = manager::get()?;
+    let settings = mgr.settings();
+    let title = format!("{} - {}", album.artist, album.title);
+    let req = DownloadRequest {
+        url: format!("https://music.apple.com/album/{}", album.id),
+        title,
+        thumbnail: album.cover_url.clone(),
+        preset_key,
+        preset_label: format!("Album · {preset_label}"),
+        output_dir: settings.output_dir.clone(),
+        is_playlist: true,
+        options: DownloadOptions { album_json: serde_json::to_string(&album)?, ..Default::default() },
+    };
+    mgr.enqueue(req)
 }
 
 pub fn cancel_download(id: i64) -> Result<()> {

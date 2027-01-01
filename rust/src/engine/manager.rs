@@ -451,6 +451,9 @@ fn run_job_inner(mgr: &'static Manager, id: i64) -> Result<Option<String>> {
     if item.preset_key == super::podcasts::EPISODE_PRESET {
         return run_episode(mgr, &item);
     }
+    if !item.options.album_json.is_empty() {
+        return run_album(mgr, &item);
+    }
 
     let output_dir = PathBuf::from(&item.output_dir);
     std::fs::create_dir_all(&output_dir)?;
@@ -526,6 +529,12 @@ fn run_job_inner(mgr: &'static Manager, id: i64) -> Result<Option<String>> {
                     _ => "Downloading video".into(),
                 };
             });
+        } else if item.is_playlist && ytdlp::is_pause_line(&text) {
+            mgr.update(id, false, |it| {
+                it.stage = "Pausing a few seconds between videos (easier on YouTube)".into();
+                it.speed_bps = 0.0;
+                it.eta_secs = -1;
+            });
         } else if let Some(stage) = ytdlp::postprocess_stage(&text) {
             mgr.update(id, false, |it| {
                 if !it.is_playlist {
@@ -587,6 +596,31 @@ fn run_job_inner(mgr: &'static Manager, id: i64) -> Result<Option<String>> {
         return run_job_inner(mgr, id);
     }
     bail!(msg)
+}
+
+/// An album: song by song, from wherever each one can be found.
+fn run_album(mgr: &'static Manager, item: &DownloadItem) -> Result<Option<String>> {
+    let id = item.id;
+    let report = |r: super::albums::Report| {
+        mgr.update(id, false, |it| {
+            it.status = DownloadStatus::Downloading;
+            it.stage = r.stage.to_string();
+            it.progress = r.progress;
+            it.downloaded_bytes = 0;
+            it.total_bytes = 0;
+            it.speed_bps = 0.0;
+            it.eta_secs = -1;
+        });
+    };
+    let stop = || {
+        mgr.state
+            .lock()
+            .unwrap()
+            .running
+            .get(&id)
+            .is_some_and(|r| r.stop != Stop::No)
+    };
+    super::albums::run(item, &mgr.settings(), &report, &stop)
 }
 
 /// A podcast episode: a plain file download (resumable), then tags.

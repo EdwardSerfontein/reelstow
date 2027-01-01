@@ -52,6 +52,26 @@ Future<List<DownloadItem>> listDownloads() =>
 Future<PlatformInt64> enqueueDownload({required DownloadRequest req}) =>
     RustLib.instance.api.crateApiAppEnqueueDownload(req: req);
 
+/// Albums (and EPs) matching the words, from Apple's iTunes catalogue.
+Future<List<AlbumFound>> findAlbums({required String query}) =>
+    RustLib.instance.api.crateApiAppFindAlbums(query: query);
+
+/// An album's songs, in order.
+Future<AlbumDetail> albumTracks({required String id}) =>
+    RustLib.instance.api.crateApiAppAlbumTracks(id: id);
+
+/// Queues an album: its songs are fetched from YouTube, SoundCloud or the Internet Archive,
+/// wherever each one is found, and saved in the chosen sound format with the album's tags.
+Future<PlatformInt64> downloadAlbum({
+  required AlbumDetail album,
+  required String presetKey,
+  required String presetLabel,
+}) => RustLib.instance.api.crateApiAppDownloadAlbum(
+  album: album,
+  presetKey: presetKey,
+  presetLabel: presetLabel,
+);
+
 Future<void> cancelDownload({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiAppCancelDownload(id: id);
 

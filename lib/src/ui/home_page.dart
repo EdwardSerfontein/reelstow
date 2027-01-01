@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../format.dart';
 import '../rust/api/app.dart' as core;
 import '../rust/api/types.dart';
+import 'albums_page.dart';
 import 'analysis_card.dart';
 import 'download_tile.dart';
 import 'podcasts/podcast_dialogs.dart';
@@ -261,6 +262,11 @@ class _HomePageState extends State<HomePage> {
                               : 'Podcasts',
                         ),
                       ),
+                      const ButtonSegment(
+                        value: AppSection.albums,
+                        icon: Icon(Icons.album_outlined),
+                        label: Text('Albums'),
+                      ),
                     ],
                     selected: {state.section},
                     onSelectionChanged: (v) => state.setSection(v.first),
@@ -306,6 +312,8 @@ class _HomePageState extends State<HomePage> {
                 if ((_freeBytes() ?? _lowSpace) < _lowSpace) _spaceBanner(scheme),
                 if (state.section == AppSection.podcasts)
                   Expanded(child: PodcastsPage(app: state))
+                else if (state.section == AppSection.albums)
+                  Expanded(child: AlbumsPage(app: state))
                 else
                   ..._downloadsBody(scheme),
               ],

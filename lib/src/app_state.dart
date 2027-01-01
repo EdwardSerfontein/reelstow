@@ -18,8 +18,8 @@ bool isActiveStatus(DownloadStatus s) =>
 /// Which downloads the list shows.
 enum DownloadFilter { all, active, completed, failed }
 
-/// The two halves of the app.
-enum AppSection { downloads, podcasts }
+/// The parts of the app.
+enum AppSection { downloads, podcasts, albums }
 
 extension AppSettingsCopy on AppSettings {
   AppSettings copyWith({
@@ -279,6 +279,7 @@ class AppState extends ChangeNotifier {
             removeSponsors: settings.removeSponsors,
             playlistItems: '',
             episodeId: 0,
+            albumJson: '',
           ),
         ),
       );

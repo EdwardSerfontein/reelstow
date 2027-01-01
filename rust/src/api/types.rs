@@ -133,6 +133,42 @@ pub struct DownloadOptions {
     /// The podcast episode this download saves (0 = none).
     #[serde(default)]
     pub episode_id: i64,
+    /// The album this download saves, as JSON of an `AlbumDetail` ("" = not an album).
+    #[serde(default)]
+    pub album_json: String,
+}
+
+/// An album found in the catalogue (Apple's iTunes Search).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AlbumFound {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub year: Option<i32>,
+    pub track_count: u32,
+    pub cover_url: Option<String>,
+}
+
+/// One song of an album.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AlbumTrack {
+    pub disc: u32,
+    pub number: u32,
+    pub title: String,
+    pub artist: String,
+    pub length_secs: Option<f64>,
+}
+
+/// An album with its songs, as the catalogue lists them.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AlbumDetail {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub year: Option<i32>,
+    pub genre: String,
+    pub cover_url: Option<String>,
+    pub tracks: Vec<AlbumTrack>,
 }
 
 #[derive(Debug, Clone)]

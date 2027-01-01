@@ -8,7 +8,133 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `as_str`, `is_active`, `is_finished`, `parse`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+/// An album with its songs, as the catalogue lists them.
+class AlbumDetail {
+  final String id;
+  final String title;
+  final String artist;
+  final int? year;
+  final String genre;
+  final String? coverUrl;
+  final List<AlbumTrack> tracks;
+
+  const AlbumDetail({
+    required this.id,
+    required this.title,
+    required this.artist,
+    this.year,
+    required this.genre,
+    this.coverUrl,
+    required this.tracks,
+  });
+
+  static Future<AlbumDetail> default_() =>
+      RustLib.instance.api.crateApiTypesAlbumDetailDefault();
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      title.hashCode ^
+      artist.hashCode ^
+      year.hashCode ^
+      genre.hashCode ^
+      coverUrl.hashCode ^
+      tracks.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AlbumDetail &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          artist == other.artist &&
+          year == other.year &&
+          genre == other.genre &&
+          coverUrl == other.coverUrl &&
+          tracks == other.tracks;
+}
+
+/// An album found in the catalogue (Apple's iTunes Search).
+class AlbumFound {
+  final String id;
+  final String title;
+  final String artist;
+  final int? year;
+  final int trackCount;
+  final String? coverUrl;
+
+  const AlbumFound({
+    required this.id,
+    required this.title,
+    required this.artist,
+    this.year,
+    required this.trackCount,
+    this.coverUrl,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      title.hashCode ^
+      artist.hashCode ^
+      year.hashCode ^
+      trackCount.hashCode ^
+      coverUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AlbumFound &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          artist == other.artist &&
+          year == other.year &&
+          trackCount == other.trackCount &&
+          coverUrl == other.coverUrl;
+}
+
+/// One song of an album.
+class AlbumTrack {
+  final int disc;
+  final int number;
+  final String title;
+  final String artist;
+  final double? lengthSecs;
+
+  const AlbumTrack({
+    required this.disc,
+    required this.number,
+    required this.title,
+    required this.artist,
+    this.lengthSecs,
+  });
+
+  static Future<AlbumTrack> default_() =>
+      RustLib.instance.api.crateApiTypesAlbumTrackDefault();
+
+  @override
+  int get hashCode =>
+      disc.hashCode ^
+      number.hashCode ^
+      title.hashCode ^
+      artist.hashCode ^
+      lengthSecs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AlbumTrack &&
+          runtimeType == other.runtimeType &&
+          disc == other.disc &&
+          number == other.number &&
+          title == other.title &&
+          artist == other.artist &&
+          lengthSecs == other.lengthSecs;
+}
 
 class AppSettings {
   final String outputDir;
@@ -210,6 +336,9 @@ class DownloadOptions {
   /// The podcast episode this download saves (0 = none).
   final PlatformInt64 episodeId;
 
+  /// The album this download saves, as JSON of an `AlbumDetail` ("" = not an album).
+  final String albumJson;
+
   const DownloadOptions({
     required this.subtitleLang,
     this.sectionStart,
@@ -217,6 +346,7 @@ class DownloadOptions {
     required this.removeSponsors,
     required this.playlistItems,
     required this.episodeId,
+    required this.albumJson,
   });
 
   static Future<DownloadOptions> default_() =>
@@ -229,7 +359,8 @@ class DownloadOptions {
       sectionEnd.hashCode ^
       removeSponsors.hashCode ^
       playlistItems.hashCode ^
-      episodeId.hashCode;
+      episodeId.hashCode ^
+      albumJson.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -241,7 +372,8 @@ class DownloadOptions {
           sectionEnd == other.sectionEnd &&
           removeSponsors == other.removeSponsors &&
           playlistItems == other.playlistItems &&
-          episodeId == other.episodeId;
+          episodeId == other.episodeId &&
+          albumJson == other.albumJson;
 }
 
 class DownloadRequest {

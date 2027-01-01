@@ -1,3 +1,4 @@
+pub mod albums;
 pub mod feed;
 pub mod manager;
 pub mod paths;

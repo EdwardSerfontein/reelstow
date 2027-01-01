@@ -1540,6 +1540,10 @@ fn fetch_web_audio(
         args.push("--limit-rate".into());
         args.push(format!("{}K", settings.speed_limit_kbps));
     }
+    // A followed channel's new videos come one after another: space them out.
+    if ytdlp::is_youtube(url) {
+        args.extend(ytdlp::youtube_pacing(true));
+    }
     args.extend(
         [
             "--newline", "--no-warnings", "--progress", "--no-mtime", "--no-playlist",

@@ -7,7 +7,27 @@ and Deno.
 
 [Findstow](https://github.com/EdwardSerfontein/findstow) searches Reelstow's transcripts, episode titles and show notes together with the other Stow apps, and opens a result here at the exact spot through a `reelstow://` link. Reelstow now runs as one window: starting it again, or opening a link while it's open, brings the open window forward.
 
-## Works with the other Stow apps (new in 1.4)
+## Albums (new in 1.5)
+
+Search for an album in the **Albums** section (names, track lists, lengths and covers come
+from Apple's iTunes catalogue), pick it, choose MP3, M4A, FLAC, Opus or WAV, and press
+**Download album**. Each song is saved in its own numbered file with the album's tags and
+cover, in a folder named "Artist - Album (Year)". The songs come from, in this order:
+
+1. a YouTube playlist of the album;
+2. the Internet Archive, where people upload albums split into tracks;
+3. song by song: a YouTube video, SoundCloud, or the Internet Archive;
+4. one upload of the whole album (a YouTube video or an Internet Archive file), cut into its
+   songs at its chapters, or else at the catalogue's track lengths.
+
+A song only counts when its name matches and its length is within a few seconds of the
+catalogue's, which leaves out 30-second previews, live takes and covers. When YouTube is
+blocking downloads from the connection, the other places are used. Songs that aren't found
+are listed; trying again later only looks for those.
+
+YouTube playlists and channel episodes are also paced now (a few seconds between videos),
+so a long run of downloads is less likely to get the connection blocked.
+
 
 - [Homestow](https://github.com/EdwardSerfontein/homestow) and Sitestow can send a video's address here, with a `reelstow://add?url=` link.
 - Show notes list their links, each with **Save to Sitestow**. Selected words have **Find in Findstow**.
