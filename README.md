@@ -7,7 +7,21 @@ and Deno.
 
 [Findstow](https://github.com/EdwardSerfontein/findstow) searches Reelstow's transcripts, episode titles and show notes together with the other Stow apps, and opens a result here at the exact spot through a `reelstow://` link. Reelstow now runs as one window: starting it again, or opening a link while it's open, brings the open window forward.
 
-## Albums (new in 1.5)
+## When YouTube blocks the connection (new in 1.6)
+
+YouTube sometimes takes a connection that downloads a lot for a bot, and refuses it every
+video for hours. Downloads from YouTube then **wait instead of failing**, and Reelstow tries
+again by itself: after 45 minutes the first time, then 1½, 3 and at most 6 hours. When the
+wait is over, one download tries first, and the others follow once it gets through. A notice
+at the top says until when, with **Try now**. Podcasts, albums and other sites carry on
+meanwhile. Albums that are missing songs because YouTube couldn't be searched wait the same
+way, and then look only for those songs.
+
+Albums also say where their songs came from ("9 from YouTube, 4 from SoundCloud"), and keep
+the address of each song in `Sources.txt` in the album's folder.
+
+**Settings → Use yt-dlp's nightly builds** gets YouTube fixes days before a release.
+
 
 Search for an album in the **Albums** section (names, track lists, lengths and covers come
 from Apple's iTunes catalogue), pick it, choose MP3, M4A, FLAC, Opus or WAV, and press

@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `as_str`, `is_active`, `is_finished`, `parse`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// An album with its songs, as the catalogue lists them.
 class AlbumDetail {
@@ -167,6 +167,9 @@ class AppSettings {
   /// How often to look for new podcast episodes, in hours (0 = only when asked).
   final int podcastCheckHours;
 
+  /// Use yt-dlp's nightly builds, which get fixes for YouTube first.
+  final bool ytdlpNightly;
+
   const AppSettings({
     required this.outputDir,
     required this.maxConcurrent,
@@ -179,6 +182,7 @@ class AppSettings {
     required this.autoUpdateTools,
     required this.lastPresetKey,
     required this.podcastCheckHours,
+    required this.ytdlpNightly,
   });
 
   @override
@@ -193,7 +197,8 @@ class AppSettings {
       watchClipboard.hashCode ^
       autoUpdateTools.hashCode ^
       lastPresetKey.hashCode ^
-      podcastCheckHours.hashCode;
+      podcastCheckHours.hashCode ^
+      ytdlpNightly.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -210,7 +215,8 @@ class AppSettings {
           watchClipboard == other.watchClipboard &&
           autoUpdateTools == other.autoUpdateTools &&
           lastPresetKey == other.lastPresetKey &&
-          podcastCheckHours == other.podcastCheckHours;
+          podcastCheckHours == other.podcastCheckHours &&
+          ytdlpNightly == other.ytdlpNightly;
 }
 
 class DownloadItem {
@@ -1083,3 +1089,33 @@ class TranscriptLine {
 }
 
 enum TranscriptState { none, waiting, working, done, failed }
+
+/// YouTube blocking this connection, as the app shows it.
+class YoutubeWait {
+  /// When downloads from YouTube try again (milliseconds since 1970); 0 if they may now.
+  final PlatformInt64 untilMs;
+
+  /// The wait is over and one download is trying first.
+  final bool trying;
+
+  /// Downloads waiting for YouTube.
+  final int waiting;
+
+  const YoutubeWait({
+    required this.untilMs,
+    required this.trying,
+    required this.waiting,
+  });
+
+  @override
+  int get hashCode => untilMs.hashCode ^ trying.hashCode ^ waiting.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YoutubeWait &&
+          runtimeType == other.runtimeType &&
+          untilMs == other.untilMs &&
+          trying == other.trying &&
+          waiting == other.waiting;
+}

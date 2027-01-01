@@ -251,6 +251,19 @@ pub struct AppSettings {
     pub last_preset_key: String,
     /// How often to look for new podcast episodes, in hours (0 = only when asked).
     pub podcast_check_hours: u32,
+    /// Use yt-dlp's nightly builds, which get fixes for YouTube first.
+    pub ytdlp_nightly: bool,
+}
+
+/// YouTube blocking this connection, as the app shows it.
+#[derive(Debug, Clone)]
+pub struct YoutubeWait {
+    /// When downloads from YouTube try again (milliseconds since 1970); 0 if they may now.
+    pub until_ms: i64,
+    /// The wait is over and one download is trying first.
+    pub trying: bool,
+    /// Downloads waiting for YouTube.
+    pub waiting: u32,
 }
 
 // ---------------------------------------------------------------- podcasts

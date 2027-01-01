@@ -52,7 +52,14 @@ pub fn get() -> Result<&'static Manager> {
     }
     let store = Store::open(&data_dir().join("reelstow.db"))?;
     migrate_download_folder(&store);
+    let setting_num = |k: &str| store.get_setting(k).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+    ytdlp::restore_youtube_block(ytdlp::YoutubeBlock {
+        until_ms: setting_num("youtube_blocked_until"),
+        strikes: setting_num("youtube_block_strikes").clamp(0, 100) as u32,
+    });
+    super::tools::set_nightly(store.get_setting("ytdlp_nightly").is_some_and(|v| v == "1"));
     let mut items = BTreeMap::new();
+    let mut put_back = false;
     for mut it in store.all()? {
         // Anything interrupted by the last shutdown goes back in the queue (yt-dlp resumes .part files).
         if it.status.is_active() {
@@ -60,7 +67,20 @@ pub fn get() -> Result<&'static Manager> {
             it.stage = "Waiting".into();
             let _ = store.save(&it);
         }
+        // Downloads that failed because YouTube was blocking the connection wait for it now.
+        if it.status == DownloadStatus::Failed && it.error.as_deref().is_some_and(failed_for_block) {
+            it.status = DownloadStatus::Queued;
+            it.error = None;
+            it.finished_at = None;
+            it.stage = WAIT_STAGE.into();
+            let _ = store.save(&it);
+            put_back = true;
+        }
         items.insert(it.id, it);
+    }
+    // Those go one at a time until one gets through.
+    if put_back && ytdlp::youtube_block().strikes == 0 {
+        ytdlp::restore_youtube_block(ytdlp::YoutubeBlock { until_ms: 0, strikes: 1 });
     }
     let max_concurrent = store
         .get_setting("max_concurrent")
@@ -95,12 +115,37 @@ fn dispatcher(mgr: &'static Manager) {
                 .filter(|i| i.status == DownloadStatus::Queued && !st.running.contains_key(&i.id))
                 .map(|i| i.id)
                 .collect();
+            let gate = ytdlp::youtube_gate();
+            let mut youtube_running = st
+                .running
+                .keys()
+                .filter(|id| st.items.get(*id).is_some_and(needs_youtube))
+                .count();
+            let mut relabelled = Vec::new();
             for id in waiting {
                 if st.running.len() >= st.max_concurrent {
                     break;
                 }
+                let Some(it) = st.items.get_mut(&id) else { continue };
+                if needs_youtube(it) {
+                    match gate {
+                        ytdlp::YoutubeGate::Closed(_) => {
+                            if !it.stage.starts_with(WAIT_STAGE) {
+                                it.stage = WAIT_STAGE.into();
+                                relabelled.push(it.clone());
+                            }
+                            continue;
+                        }
+                        // One tries first; the rest follow once it gets through.
+                        ytdlp::YoutubeGate::Probe if youtube_running > 0 => continue,
+                        _ => youtube_running += 1,
+                    }
+                }
                 st.running.insert(id, Running { pid: None, stop: Stop::No });
                 std::thread::spawn(move || run_job(mgr, id));
+            }
+            for it in relabelled {
+                mgr.emit(it);
             }
         }
         // Wake on changes, and periodically in case tools finished installing.
@@ -314,6 +359,7 @@ impl Manager {
             auto_update_tools: flag("auto_update_tools", true),
             last_preset_key: get("last_preset_key").unwrap_or_default(),
             podcast_check_hours: get("podcast_check_hours").and_then(|v| v.parse().ok()).unwrap_or(3),
+            ytdlp_nightly: flag("ytdlp_nightly", false),
         }
     }
 
@@ -333,10 +379,44 @@ impl Manager {
             store.set_setting("auto_update_tools", b(s.auto_update_tools))?;
             store.set_setting("last_preset_key", &s.last_preset_key)?;
             store.set_setting("podcast_check_hours", &s.podcast_check_hours.to_string())?;
+            store.set_setting("ytdlp_nightly", b(s.ytdlp_nightly))?;
         }
+        super::tools::set_nightly(s.ytdlp_nightly);
         self.state.lock().unwrap().max_concurrent = n;
         self.wake();
         Ok(())
+    }
+
+    /// Keeps YouTube's block across restarts.
+    fn save_youtube_block(&self) {
+        let b = ytdlp::youtube_block();
+        let store = self.store.lock().unwrap();
+        let _ = store.set_setting("youtube_blocked_until", &b.until_ms.to_string());
+        let _ = store.set_setting("youtube_block_strikes", &b.strikes.to_string());
+    }
+
+    /// "Try now": downloads waiting for YouTube try again at once, one first.
+    pub fn youtube_try_now(&self) {
+        ytdlp::youtube_try_now();
+        self.save_youtube_block();
+        self.wake();
+    }
+
+    /// YouTube's block as the app shows it.
+    pub fn youtube_wait(&self) -> crate::api::types::YoutubeWait {
+        let waiting = self
+            .state
+            .lock()
+            .unwrap()
+            .items
+            .values()
+            .filter(|it| it.status == DownloadStatus::Queued && needs_youtube(it))
+            .count() as u32;
+        match ytdlp::youtube_gate() {
+            ytdlp::YoutubeGate::Open => crate::api::types::YoutubeWait { until_ms: 0, trying: false, waiting },
+            ytdlp::YoutubeGate::Probe => crate::api::types::YoutubeWait { until_ms: 0, trying: true, waiting },
+            ytdlp::YoutubeGate::Closed(until_ms) => crate::api::types::YoutubeWait { until_ms, trying: false, waiting },
+        }
     }
 
     /// Update an item in memory, optionally persist, and notify the UI.
@@ -374,8 +454,51 @@ fn spawn_reader<R: Read + Send + 'static>(r: R, tx: mpsc::Sender<Line>, is_err: 
     });
 }
 
+/// The stage of a download waiting for YouTube to stop blocking the connection.
+pub const WAIT_STAGE: &str = "Waiting for YouTube to let downloads through again";
+
+/// Whether a download needs YouTube: a YouTube link, or an album waiting for YouTube.
+fn needs_youtube(it: &DownloadItem) -> bool {
+    ytdlp::is_youtube(&it.url) || (!it.options.album_json.is_empty() && it.stage.starts_with(WAIT_STAGE))
+}
+
+/// A failure message saying YouTube was blocking (this version's, or an earlier one's).
+fn failed_for_block(error: &str) -> bool {
+    error.starts_with("YouTube is blocking downloads") || error.starts_with("YouTube wants a signed-in browser")
+}
+
 fn run_job(mgr: &'static Manager, id: i64) {
     let result = run_job_inner(mgr, id);
+    let (url, album) = mgr
+        .state
+        .lock()
+        .unwrap()
+        .items
+        .get(&id)
+        .map(|it| (it.url.clone(), (!it.options.album_json.is_empty()).then(|| it.clone())))
+        .unwrap_or_default();
+    // YouTube refused the connection: the download waits instead of failing.
+    let wait_for_youtube = match &result {
+        Ok(_) => {
+            if ytdlp::is_youtube(&url) {
+                ytdlp::youtube_worked();
+            }
+            None
+        }
+        Err(e) => {
+            let msg = format!("{e:#}");
+            if ytdlp::is_youtube(&url) && ytdlp::note_youtube_block(&msg) {
+                Some(WAIT_STAGE.to_string())
+            } else if let Some(album) = album.filter(|_| matches!(ytdlp::youtube_gate(), ytdlp::YoutubeGate::Closed(_))) {
+                // Songs are missing and YouTube couldn't be searched: try again when it can.
+                let got = super::albums::songs_done(&album).map(|(d, n)| format!(" \u{b7} got {d} of {n} songs")).unwrap_or_default();
+                Some(format!("{WAIT_STAGE}{got}"))
+            } else {
+                None
+            }
+        }
+    };
+    mgr.save_youtube_block();
     let stop = mgr
         .state
         .lock()
@@ -400,6 +523,12 @@ fn run_job(mgr: &'static Manager, id: i64) {
                 return;
             }
             Stop::No => {}
+        }
+        if let Some(stage) = wait_for_youtube {
+            it.status = DownloadStatus::Queued;
+            it.stage = stage;
+            it.error = None;
+            return;
         }
         it.finished_at = Some(now_millis());
         match &result {
@@ -620,7 +749,14 @@ fn run_album(mgr: &'static Manager, item: &DownloadItem) -> Result<Option<String
             .get(&id)
             .is_some_and(|r| r.stop != Stop::No)
     };
-    super::albums::run(item, &mgr.settings(), &report, &stop)
+    let result = super::albums::run(item, &mgr.settings(), &report, &stop);
+    // "Album · MP3 · 9 from YouTube, 4 from SoundCloud"
+    let from = super::albums::sources_summary(item);
+    mgr.update(id, true, |it| {
+        let base: Vec<&str> = it.preset_label.split(" \u{b7} ").take(2).collect();
+        it.preset_label = if from.is_empty() { base.join(" \u{b7} ") } else { format!("{} \u{b7} {from}", base.join(" \u{b7} ")) };
+    });
+    result
 }
 
 /// A podcast episode: a plain file download (resumable), then tags.

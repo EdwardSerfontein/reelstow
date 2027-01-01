@@ -23,6 +23,10 @@ Future<bool> toolsReady() => RustLib.instance.api.crateApiAppToolsReady();
 Stream<ToolProgress> installTools({required bool force}) =>
     RustLib.instance.api.crateApiAppInstallTools(force: force);
 
+/// Download one tool again (after switching yt-dlp between its releases and nightly builds).
+Stream<ToolProgress> installTool({required String name}) =>
+    RustLib.instance.api.crateApiAppInstallTool(name: name);
+
 Future<MediaInfo> analyzeUrl({
   required String url,
   required bool allowPlaylist,
@@ -51,6 +55,13 @@ Future<List<DownloadItem>> listDownloads() =>
 
 Future<PlatformInt64> enqueueDownload({required DownloadRequest req}) =>
     RustLib.instance.api.crateApiAppEnqueueDownload(req: req);
+
+/// Whether YouTube is blocking this connection, until when, and how many downloads wait.
+Future<YoutubeWait> youtubeWait() =>
+    RustLib.instance.api.crateApiAppYoutubeWait();
+
+/// Downloads waiting for YouTube try again now (one first).
+Future<void> youtubeTryNow() => RustLib.instance.api.crateApiAppYoutubeTryNow();
 
 /// Albums (and EPs) matching the words, from Apple's iTunes catalogue.
 Future<List<AlbumFound>> findAlbums({required String query}) =>

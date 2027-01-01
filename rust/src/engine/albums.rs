@@ -16,8 +16,7 @@ use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde_json::Value;
@@ -224,26 +223,13 @@ const GOOD_MATCH: f64 = 0.75;
 
 // ---------------------------------------------------------------- YouTube's block
 
-/// When YouTube last refused this connection; it's left alone for a while after that.
-static YOUTUBE_BLOCKED: Mutex<Option<Instant>> = Mutex::new(None);
-const BLOCK_PAUSE: Duration = Duration::from_secs(30 * 60);
-
 fn youtube_usable() -> bool {
-    YOUTUBE_BLOCKED.lock().unwrap().map_or(true, |at| at.elapsed() > BLOCK_PAUSE)
+    !matches!(ytdlp::youtube_gate(), ytdlp::YoutubeGate::Closed(_))
 }
 
-fn is_block(msg: &str) -> bool {
-    let l = msg.to_lowercase();
-    l.contains("not a bot") || l.contains("sign in to confirm") || l.contains("login_required")
-}
-
-/// Note YouTube's refusal, if that's what the error is. Returns true if it was.
+/// Notes YouTube's refusal, if that's what the error is.
 fn note_block(e: &anyhow::Error) -> bool {
-    let blocked = is_block(&format!("{e:#}"));
-    if blocked {
-        *YOUTUBE_BLOCKED.lock().unwrap() = Some(Instant::now());
-    }
-    blocked
+    ytdlp::note_youtube_block(&format!("{e:#}"))
 }
 
 // ---------------------------------------------------------------- finding songs
@@ -849,6 +835,63 @@ fn existing(folder: &Path, name: &str) -> Option<PathBuf> {
         .find(|p| p.is_file() && std::fs::metadata(p).map(|m| m.len() > 0).unwrap_or(false))
 }
 
+const SOURCES_FILE: &str = "Sources.txt";
+const SOURCE_MARK: &str = " \u{2190} ";
+
+/// Where each song came from, as written by an earlier try ("YouTube: https://…"),
+/// for the songs whose files are still there.
+fn read_sources(folder: &Path, names: &[String]) -> Vec<String> {
+    let text = std::fs::read_to_string(folder.join(SOURCES_FILE)).unwrap_or_default();
+    names
+        .iter()
+        .map(|name| {
+            if existing(folder, name).is_none() {
+                return String::new();
+            }
+            text.lines()
+                .find_map(|l| l.strip_prefix(name.as_str()).and_then(|r| r.strip_prefix(SOURCE_MARK)))
+                .unwrap_or("")
+                .to_string()
+        })
+        .collect()
+}
+
+fn write_sources(folder: &Path, names: &[String], sources: &[String]) {
+    let mut text = String::from("Where Reelstow found each song.\r\n\r\n");
+    for (name, from) in names.iter().zip(sources) {
+        if !from.is_empty() {
+            text.push_str(&format!("{name}{SOURCE_MARK}{from}\r\n"));
+        }
+    }
+    let _ = std::fs::write(folder.join(SOURCES_FILE), text);
+}
+
+/// "9 from YouTube, 4 from SoundCloud", from what [write_sources] wrote.
+pub fn sources_summary(item: &DownloadItem) -> String {
+    let Ok(album) = serde_json::from_str::<AlbumDetail>(&item.options.album_json) else { return String::new() };
+    let folder = album_folder(&item.output_dir, &album);
+    let names: Vec<String> = album.tracks.iter().map(|t| song_name(&album, t)).collect();
+    let mut counts: Vec<(String, usize)> = Vec::new();
+    for from in read_sources(&folder, &names) {
+        let Some((site, _)) = from.split_once(": ") else { continue };
+        let site = if site.contains("whole album") { "one upload of the whole album" } else { site };
+        match counts.iter_mut().find(|(s, _)| s == site) {
+            Some((_, c)) => *c += 1,
+            None => counts.push((site.to_string(), 1)),
+        }
+    }
+    counts.sort_by(|a, b| b.1.cmp(&a.1));
+    counts.iter().map(|(s, c)| format!("{c} from {s}")).collect::<Vec<_>>().join(", ")
+}
+
+/// Songs already saved, and songs in the album.
+pub fn songs_done(item: &DownloadItem) -> Option<(usize, usize)> {
+    let album: AlbumDetail = serde_json::from_str(&item.options.album_json).ok()?;
+    let folder = album_folder(&item.output_dir, &album);
+    let done = album.tracks.iter().filter(|t| existing(&folder, &song_name(&album, t)).is_some()).count();
+    Some((done, album.tracks.len()))
+}
+
 /// Progress of an album job, for the download list.
 pub struct Report<'a> {
     pub stage: &'a str,
@@ -872,7 +915,8 @@ pub fn run(
     let n = album.tracks.len();
     let names: Vec<String> = album.tracks.iter().map(|t| song_name(&album, t)).collect();
     let mut got: Vec<bool> = names.iter().map(|name| existing(&folder, name).is_some()).collect();
-    let mut sources: Vec<&'static str> = vec![""; n];
+    // Where each song came from, kept from earlier tries.
+    let mut sources: Vec<String> = read_sources(&folder, &names);
 
     let cover = folder.join("cover.jpg");
     if !cover.is_file() {
@@ -891,7 +935,7 @@ pub fn run(
     let check_stop = || if stop() { Err(anyhow!("stopped")) } else { Ok(()) };
 
     // Saves song `i` from `url`; false if that didn't work.
-    let save = |i: usize, url: &str, from: &'static str, got: &mut Vec<bool>, sources: &mut Vec<&'static str>| -> Result<bool> {
+    let save = |i: usize, url: &str, from: &'static str, got: &mut Vec<bool>, sources: &mut Vec<String>| -> Result<bool> {
         check_stop()?;
         let stage = format!("Song {} of {n} from {from}", i + 1);
         say(&stage, got, 0.0);
@@ -902,7 +946,11 @@ pub fn run(
                 say(&format!("Song {} of {n}: writing tags", i + 1), got, 0.95);
                 let _ = tag(&path, &album, &album.tracks[i], cover.as_deref());
                 got[i] = true;
-                sources[i] = from;
+                sources[i] = format!("{from}: {url}");
+                if ytdlp::is_youtube(url) {
+                    ytdlp::youtube_worked();
+                }
+                write_sources(&folder, &names, sources);
                 Ok(true)
             }
             Err(e) => {
@@ -1010,7 +1058,12 @@ pub fn run(
             let snapshot = got.clone();
             let part = |f: f64| say(stage, &snapshot, f * 0.5);
             let source = match fetch(&url, &base, preset, true, settings, &part, stop) {
-                Ok(p) => p,
+                Ok(p) => {
+                    if ytdlp::is_youtube(&url) {
+                        ytdlp::youtube_worked();
+                    }
+                    p
+                }
                 Err(e) => {
                     check_stop()?;
                     if ytdlp::is_youtube(&url) {
@@ -1035,10 +1088,11 @@ pub fn run(
                     if cut(&source, from_s, to_s, preset, &target).is_ok() {
                         let _ = tag(&target, &album, &album.tracks[i], cover.as_deref());
                         got[i] = true;
-                        sources[i] = from;
+                        sources[i] = format!("{from}: {url}");
                     }
                 }
             }
+            write_sources(&folder, &names, &sources);
             let _ = std::fs::remove_file(&source);
             let _ = std::fs::remove_file(&info);
         }
@@ -1149,6 +1203,18 @@ mod tests {
             assert!((got - 10.0).abs() < 0.3, "song {} is {got} s", t.number);
         }
         assert!(dir.join("02 - Song 2.mp3").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sources_are_kept_for_songs_still_there() {
+        let dir = std::env::temp_dir().join(format!("reelstow-sources-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let names = vec!["01 - One".to_string(), "02 - Two".to_string()];
+        std::fs::write(dir.join("01 - One.mp3"), b"x").unwrap();
+        write_sources(&dir, &names, &["SoundCloud: https://soundcloud.com/a".into(), "YouTube: https://youtu.be/b".into()]);
+        // The second song's file is gone, so it's looked for again.
+        assert_eq!(read_sources(&dir, &names), vec!["SoundCloud: https://soundcloud.com/a".to_string(), String::new()]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

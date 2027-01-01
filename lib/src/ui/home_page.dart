@@ -310,6 +310,7 @@ class _HomePageState extends State<HomePage> {
                   _toolsBanner(scheme),
                 if (state.updateNote != null) _updateBanner(scheme),
                 if ((_freeBytes() ?? _lowSpace) < _lowSpace) _spaceBanner(scheme),
+                if (_youtubeBlocked) _youtubeBanner(scheme),
                 if (state.section == AppSection.podcasts)
                   Expanded(child: PodcastsPage(app: state))
                 else if (state.section == AppSection.albums)
@@ -564,6 +565,48 @@ class _HomePageState extends State<HomePage> {
   int? _freeBytes() {
     final free = core.freeSpace(path: state.settings.outputDir);
     return free?.toInt();
+  }
+
+  bool get _youtubeBlocked {
+    final w = state.youtubeWait;
+    return w != null && (w.untilMs > 0 || (w.trying && w.waiting > 0));
+  }
+
+  Widget _youtubeBanner(ColorScheme scheme) {
+    final w = state.youtubeWait!;
+    final waiting = w.waiting == 1 ? '1 download waits' : '${w.waiting} downloads wait';
+    final String text;
+    if (w.untilMs > 0) {
+      final at = DateTime.fromMillisecondsSinceEpoch(w.untilMs);
+      final now = DateTime.now();
+      final clock = '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+      final when = at.day == now.day ? 'around $clock' : 'tomorrow around $clock';
+      text = 'YouTube is blocking downloads from this connection for now. '
+          '${w.waiting > 0 ? '$waiting for it, and Reelstow' : 'Reelstow'} tries again $when, '
+          'by itself. Podcasts, albums and other sites carry on.';
+    } else {
+      text = 'Trying YouTube again with one download. If it gets through, the other '
+          '${w.waiting - 1 == 1 ? 'one follows' : '${w.waiting - 1} follow'}.';
+    }
+    return Container(
+      width: double.infinity,
+      color: scheme.secondaryContainer,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      child: Row(
+        children: [
+          Icon(Icons.hourglass_top, color: scheme.onSecondaryContainer, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(text, style: TextStyle(color: scheme.onSecondaryContainer)),
+          ),
+          if (w.untilMs > 0 && w.waiting > 0)
+            TextButton(
+              onPressed: state.tryYoutubeNow,
+              child: const Text('Try now'),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _spaceBanner(ColorScheme scheme) {

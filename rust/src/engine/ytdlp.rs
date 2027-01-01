@@ -108,6 +108,96 @@ pub fn is_youtube(url: &str) -> bool {
     host == "youtu.be" || host == "youtube.com" || host.ends_with(".youtube.com")
 }
 
+// ---------------------------------------------------------------- YouTube's block
+
+/// YouTube sometimes takes a connection that downloads a lot for a bot and refuses it
+/// every video for hours. Downloads from YouTube then wait instead of failing: for 45
+/// minutes after the first refusal, then 1½, 3 and at most 6 hours. When the wait is
+/// over, one download tries first; the others follow only once it gets through.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct YoutubeBlock {
+    /// When downloads from YouTube may try again (milliseconds since 1970), 0 if not blocked.
+    pub until_ms: i64,
+    /// Refusals in a row, since YouTube last let a download through.
+    pub strikes: u32,
+}
+
+static YOUTUBE_BLOCK: Mutex<YoutubeBlock> = Mutex::new(YoutubeBlock { until_ms: 0, strikes: 0 });
+
+/// Whether downloads from YouTube may start now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum YoutubeGate {
+    /// Not blocked.
+    Open,
+    /// The wait is over: one download at a time, until one gets through.
+    Probe,
+    /// Blocked until then (milliseconds since 1970).
+    Closed(i64),
+}
+
+pub fn youtube_block() -> YoutubeBlock {
+    *YOUTUBE_BLOCK.lock().unwrap()
+}
+
+/// Puts back the state saved when Reelstow last ran.
+pub fn restore_youtube_block(b: YoutubeBlock) {
+    *YOUTUBE_BLOCK.lock().unwrap() = b;
+}
+
+pub fn youtube_gate_at(b: YoutubeBlock, now_ms: i64) -> YoutubeGate {
+    if b.strikes == 0 {
+        YoutubeGate::Open
+    } else if now_ms < b.until_ms {
+        YoutubeGate::Closed(b.until_ms)
+    } else {
+        YoutubeGate::Probe
+    }
+}
+
+pub fn youtube_gate() -> YoutubeGate {
+    youtube_gate_at(youtube_block(), super::paths::now_millis())
+}
+
+/// The wait after `strikes` refusals in a row.
+pub fn block_wait_ms(strikes: u32) -> i64 {
+    let minutes = 45i64 << strikes.saturating_sub(1).min(3);
+    minutes.min(360) * 60_000
+}
+
+/// Whether an error is YouTube refusing the connection (not a problem with one video).
+pub fn is_youtube_block(msg: &str) -> bool {
+    let l = msg.to_lowercase();
+    l.contains("not a bot") || l.contains("sign in to confirm") || l.contains("login_required")
+}
+
+/// Notes YouTube's refusal, if that's what `msg` is. Returns true if it was.
+pub fn note_youtube_block(msg: &str) -> bool {
+    if !is_youtube_block(msg) {
+        return false;
+    }
+    let now = super::paths::now_millis();
+    let mut b = YOUTUBE_BLOCK.lock().unwrap();
+    // Downloads that were already running when the first refusal came count once.
+    if b.strikes == 0 || now >= b.until_ms {
+        b.strikes += 1;
+        b.until_ms = now + block_wait_ms(b.strikes);
+    }
+    true
+}
+
+/// A download from YouTube got through: the block is over.
+pub fn youtube_worked() {
+    *YOUTUBE_BLOCK.lock().unwrap() = YoutubeBlock::default();
+}
+
+/// "Try now": ends the wait, so one download tries at once.
+pub fn youtube_try_now() {
+    let mut b = YOUTUBE_BLOCK.lock().unwrap();
+    if b.strikes > 0 {
+        b.until_ms = 0;
+    }
+}
+
 /// Pauses that go easy on YouTube, so it doesn't take a run of downloads for a bot.
 /// A playlist waits a few seconds before each video; a single video only slows its
 /// requests a little. `series`: one of several videos fetched one after another.
@@ -757,6 +847,21 @@ pub fn postprocess_stage(line: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn youtube_block_waits_longer_each_time() {
+        assert_eq!(block_wait_ms(1), 45 * 60_000);
+        assert_eq!(block_wait_ms(2), 90 * 60_000);
+        assert_eq!(block_wait_ms(3), 180 * 60_000);
+        assert_eq!(block_wait_ms(4), 360 * 60_000);
+        assert_eq!(block_wait_ms(9), 360 * 60_000);
+        let b = YoutubeBlock { until_ms: 1_000, strikes: 1 };
+        assert_eq!(youtube_gate_at(b, 500), YoutubeGate::Closed(1_000));
+        assert_eq!(youtube_gate_at(b, 1_000), YoutubeGate::Probe);
+        assert_eq!(youtube_gate_at(YoutubeBlock::default(), 5), YoutubeGate::Open);
+        assert!(is_youtube_block("ERROR: [youtube] abc: Sign in to confirm you're not a bot"));
+        assert!(!is_youtube_block("ERROR: Video unavailable"));
+    }
     use crate::api::types::DownloadOptions;
 
     #[test]
@@ -814,6 +919,7 @@ mod tests {
             auto_update_tools: true,
             last_preset_key: String::new(),
             podcast_check_hours: 3,
+            ytdlp_nightly: false,
         }
     }
 

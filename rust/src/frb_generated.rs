@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1974642085;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -510609931;
 
 // Section: executor
 
@@ -870,6 +870,45 @@ fn wire__crate__api__app__init_core_impl(
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
+            }
+        },
+    )
+}
+fn wire__crate__api__app__install_tool_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "install_tool",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_name = <String>::sse_decode(&mut deserializer);
+            let api_sink = <StreamSink<
+                crate::api::types::ToolProgress,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>({
+                        crate::api::app::install_tool(api_name, api_sink);
+                    })?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -2007,6 +2046,74 @@ fn wire__crate__api__app__watch_podcasts_impl(
         },
     )
 }
+fn wire__crate__api__app__youtube_try_now_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "youtube_try_now",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::app::youtube_try_now()?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__app__youtube_wait_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "youtube_wait",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::app::youtube_wait()?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 
 // Section: dart2rust
 
@@ -2130,6 +2237,7 @@ impl SseDecode for crate::api::types::AppSettings {
         let mut var_autoUpdateTools = <bool>::sse_decode(deserializer);
         let mut var_lastPresetKey = <String>::sse_decode(deserializer);
         let mut var_podcastCheckHours = <u32>::sse_decode(deserializer);
+        let mut var_ytdlpNightly = <bool>::sse_decode(deserializer);
         return crate::api::types::AppSettings {
             output_dir: var_outputDir,
             max_concurrent: var_maxConcurrent,
@@ -2142,6 +2250,7 @@ impl SseDecode for crate::api::types::AppSettings {
             auto_update_tools: var_autoUpdateTools,
             last_preset_key: var_lastPresetKey,
             podcast_check_hours: var_podcastCheckHours,
+            ytdlp_nightly: var_ytdlpNightly,
         };
     }
 }
@@ -2928,6 +3037,20 @@ impl SseDecode for () {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
 }
 
+impl SseDecode for crate::api::types::YoutubeWait {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_untilMs = <i64>::sse_decode(deserializer);
+        let mut var_trying = <bool>::sse_decode(deserializer);
+        let mut var_waiting = <u32>::sse_decode(deserializer);
+        return crate::api::types::YoutubeWait {
+            until_ms: var_untilMs,
+            trying: var_trying,
+            waiting: var_waiting,
+        };
+    }
+}
+
 fn pde_ffi_dispatcher_primary_impl(
     func_id: i32,
     port: flutter_rust_bridge::for_generated::MessagePort,
@@ -2965,38 +3088,41 @@ fn pde_ffi_dispatcher_primary_impl(
         22 => wire__crate__api__app__import_podcasts_impl(port, ptr, rust_vec_len, data_len),
         23 => wire__crate__api__app__init_app_impl(port, ptr, rust_vec_len, data_len),
         24 => wire__crate__api__app__init_core_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__app__install_tools_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__app__install_transcriber_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__app__list_downloads_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__app__open_path_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__app__open_url_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__app__path_exists_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__app__pause_all_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__app__pause_download_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__app__pick_folder_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__app__podcast_episode_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__app__podcast_episodes_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__app__podcast_shows_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__app__podcasts_start_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__app__remove_download_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__app__resume_all_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__app__resume_download_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__app__retry_download_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__app__reveal_path_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__app__save_settings_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__app__search_episodes_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__app__search_videos_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__app__set_episodes_played_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__app__set_podcast_options_impl(port, ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__app__set_show_played_impl(port, ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__app__subscribe_podcast_impl(port, ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__app__tools_ready_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__app__tools_status_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__app__transcribe_episode_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__app__transcriber_status_impl(port, ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__app__unsubscribe_podcast_impl(port, ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__app__watch_downloads_impl(port, ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__app__watch_podcasts_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__app__install_tool_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__app__install_tools_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__app__install_transcriber_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__app__list_downloads_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__app__open_path_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__app__open_url_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__app__path_exists_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__app__pause_all_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__app__pause_download_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__app__pick_folder_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__app__podcast_episode_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__app__podcast_episodes_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__app__podcast_shows_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__app__podcasts_start_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__app__remove_download_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__app__resume_all_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__app__resume_download_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__app__retry_download_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__app__reveal_path_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__app__save_settings_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__app__search_episodes_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__app__search_videos_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__app__set_episodes_played_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__app__set_podcast_options_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__app__set_show_played_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__app__subscribe_podcast_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__app__tools_ready_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__app__tools_status_impl(port, ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__app__transcribe_episode_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__app__transcriber_status_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__app__unsubscribe_podcast_impl(port, ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__app__watch_downloads_impl(port, ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__app__watch_podcasts_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__app__youtube_try_now_impl(port, ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__app__youtube_wait_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3100,6 +3226,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::AppSettings {
             self.auto_update_tools.into_into_dart().into_dart(),
             self.last_preset_key.into_into_dart().into_dart(),
             self.podcast_check_hours.into_into_dart().into_dart(),
+            self.ytdlp_nightly.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3653,6 +3780,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::TranscriptState>
         self
     }
 }
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::YoutubeWait {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.until_ms.into_into_dart().into_dart(),
+            self.trying.into_into_dart().into_dart(),
+            self.waiting.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::YoutubeWait
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::YoutubeWait>
+    for crate::api::types::YoutubeWait
+{
+    fn into_into_dart(self) -> crate::api::types::YoutubeWait {
+        self
+    }
+}
 
 impl SseEncode for flutter_rust_bridge::for_generated::anyhow::Error {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -3745,6 +3894,7 @@ impl SseEncode for crate::api::types::AppSettings {
         <bool>::sse_encode(self.auto_update_tools, serializer);
         <String>::sse_encode(self.last_preset_key, serializer);
         <u32>::sse_encode(self.podcast_check_hours, serializer);
+        <bool>::sse_encode(self.ytdlp_nightly, serializer);
     }
 }
 
@@ -4332,6 +4482,15 @@ impl SseEncode for u8 {
 impl SseEncode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
+}
+
+impl SseEncode for crate::api::types::YoutubeWait {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.until_ms, serializer);
+        <bool>::sse_encode(self.trying, serializer);
+        <u32>::sse_encode(self.waiting, serializer);
+    }
 }
 
 #[cfg(not(target_family = "wasm"))]

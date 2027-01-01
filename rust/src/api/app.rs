@@ -42,6 +42,18 @@ pub fn install_tools(force: bool, sink: StreamSink<ToolProgress>) {
     });
 }
 
+/// Download one tool again (after switching yt-dlp between its releases and nightly builds).
+pub fn install_tool(name: String, sink: StreamSink<ToolProgress>) {
+    std::thread::spawn(move || {
+        let _ = tools::install_some(true, Some(&name), &|p| {
+            let _ = sink.add(p);
+        });
+        if let Ok(m) = manager::get() {
+            m.wake();
+        }
+    });
+}
+
 // ---------------------------------------------------------------- analysis
 
 pub fn analyze_url(url: String, allow_playlist: bool) -> Result<MediaInfo> {
@@ -96,6 +108,17 @@ pub fn list_downloads() -> Result<Vec<DownloadItem>> {
 
 pub fn enqueue_download(req: DownloadRequest) -> Result<i64> {
     manager::get()?.enqueue(req)
+}
+
+/// Whether YouTube is blocking this connection, until when, and how many downloads wait.
+pub fn youtube_wait() -> Result<YoutubeWait> {
+    Ok(manager::get()?.youtube_wait())
+}
+
+/// Downloads waiting for YouTube try again now (one first).
+pub fn youtube_try_now() -> Result<()> {
+    manager::get()?.youtube_try_now();
+    Ok(())
 }
 
 /// Albums (and EPs) matching the words, from Apple's iTunes catalogue.

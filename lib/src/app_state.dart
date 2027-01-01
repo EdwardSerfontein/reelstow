@@ -34,6 +34,7 @@ extension AppSettingsCopy on AppSettings {
     bool? autoUpdateTools,
     String? lastPresetKey,
     int? podcastCheckHours,
+    bool? ytdlpNightly,
   }) =>
       AppSettings(
         outputDir: outputDir ?? this.outputDir,
@@ -47,6 +48,7 @@ extension AppSettingsCopy on AppSettings {
         autoUpdateTools: autoUpdateTools ?? this.autoUpdateTools,
         lastPresetKey: lastPresetKey ?? this.lastPresetKey,
         podcastCheckHours: podcastCheckHours ?? this.podcastCheckHours,
+        ytdlpNightly: ytdlpNightly ?? this.ytdlpNightly,
       );
 }
 
@@ -72,6 +74,11 @@ class AppState extends ChangeNotifier {
   String? clipboardLink;
   String? _lastClipboard;
   Timer? _clipboardTimer;
+
+  /// YouTube blocking this connection, and downloads waiting for it.
+  YoutubeWait? youtubeWait;
+  Timer? _youtubeTimer;
+  bool _youtubeCheckQueued = false;
 
   StreamSubscription<DownloadItem>? _downloadSub;
   StreamSubscription<ToolProgress>? _toolSub;
@@ -161,7 +168,29 @@ class AppState extends ChangeNotifier {
     _startClipboardWatch();
     _setupNotifier();
     await podcasts.start();
+    _youtubeTimer = Timer.periodic(const Duration(seconds: 30), (_) => _checkYoutube());
+    await _checkYoutube();
     notifyListeners();
+  }
+
+  Future<void> _checkYoutube() async {
+    try {
+      final w = await core.youtubeWait();
+      final old = youtubeWait;
+      youtubeWait = w;
+      if (old == null ||
+          old.untilMs != w.untilMs ||
+          old.trying != w.trying ||
+          old.waiting != w.waiting) {
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  /// Downloads waiting for YouTube try again now, one first.
+  Future<void> tryYoutubeNow() async {
+    await core.youtubeTryNow();
+    await _checkYoutube();
   }
 
   void setSection(AppSection s) {
@@ -186,6 +215,14 @@ class AppState extends ChangeNotifier {
     }
     _updateTaskbar();
     notifyListeners();
+    // A download that finished or started waiting may change YouTube's block.
+    if (!_youtubeCheckQueued) {
+      _youtubeCheckQueued = true;
+      Future.delayed(const Duration(milliseconds: 500), () {
+        _youtubeCheckQueued = false;
+        _checkYoutube();
+      });
+    }
   }
 
   // ------------------------------------------------------------ tools
@@ -196,14 +233,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void installTools({bool force = false}) {
+  /// Installs missing tools, all of them again with [force], or only the one named.
+  void installTools({bool force = false, String? only}) {
     if (installingTools) return;
     installingTools = true;
     toolsError = null;
     toolProgress = null;
     notifyListeners();
     _toolSub?.cancel();
-    _toolSub = core.installTools(force: force).listen((p) async {
+    final progress = only == null
+        ? core.installTools(force: force)
+        : core.installTool(name: only);
+    _toolSub = progress.listen((p) async {
       if (p.stage == 'all_done') {
         installingTools = false;
         toolsError = p.message;
@@ -325,8 +366,11 @@ class AppState extends ChangeNotifier {
   Future<void> saveSettings(AppSettings s) async {
     await core.saveSettings(settings: s);
     final clipboardChanged = s.watchClipboard != settings.watchClipboard;
+    final nightlyChanged = s.ytdlpNightly != settings.ytdlpNightly;
     settings = s;
     if (clipboardChanged) _startClipboardWatch();
+    // Swap yt-dlp for the other kind of build at once.
+    if (nightlyChanged) installTools(only: 'yt-dlp');
     notifyListeners();
   }
 
@@ -422,6 +466,7 @@ class AppState extends ChangeNotifier {
     _downloadSub?.cancel();
     _toolSub?.cancel();
     _clipboardTimer?.cancel();
+    _youtubeTimer?.cancel();
     super.dispose();
   }
 }

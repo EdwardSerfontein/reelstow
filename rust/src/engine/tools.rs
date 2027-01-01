@@ -32,6 +32,22 @@ struct ToolSpec {
     pack: Pack,
 }
 
+/// Use yt-dlp's nightly builds (from the Settings).
+static NIGHTLY: AtomicBool = AtomicBool::new(false);
+
+pub fn set_nightly(on: bool) {
+    NIGHTLY.store(on, Ordering::SeqCst);
+}
+
+/// yt-dlp's nightly builds are published like its releases, in another project.
+fn nightly_url(url: &str, name: &str) -> String {
+    if name == "yt-dlp" && NIGHTLY.load(Ordering::SeqCst) {
+        url.replace("/yt-dlp/yt-dlp/", "/yt-dlp/yt-dlp-nightly-builds/")
+    } else {
+        url.to_string()
+    }
+}
+
 /// Set while tools are being installed or updated; no download starts meanwhile.
 static BUSY: AtomicBool = AtomicBool::new(false);
 
@@ -202,7 +218,7 @@ fn install_one(
     let expected = fetch_checksum(client, spec)?;
 
     let tmp = bin_dir().join(format!("{}.download", spec.name));
-    let actual = download_to(client, spec.url, &tmp, |done, total| {
+    let actual = download_to(client, &nightly_url(spec.url, spec.name), &tmp, |done, total| {
         report(ToolProgress {
             tool: spec.name.into(),
             stage: "download".into(),
@@ -247,7 +263,7 @@ fn install_one(
 /// Download the checksum file and find the hash for this tool's file.
 fn fetch_checksum(client: &reqwest::blocking::Client, spec: &ToolSpec) -> Result<String> {
     let text = client
-        .get(spec.checksum_url)
+        .get(nightly_url(spec.checksum_url, spec.name))
         .send()
         .and_then(|r| r.error_for_status())
         .with_context(|| format!("fetching checksums for {}", spec.name))?
@@ -440,6 +456,7 @@ pub fn auto_update(min_hours: u64, report: &dyn Fn(ToolProgress)) -> Result<Opti
             total: 0,
             message: None,
         });
+        let repo = if *name == "yt-dlp" && NIGHTLY.load(Ordering::SeqCst) { "yt-dlp/yt-dlp-nightly-builds" } else { repo };
         let latest = match latest_release(repo) {
             Ok(v) => v,
             Err(e) => {

@@ -186,6 +186,9 @@ class SettingsDialog extends StatelessWidget {
                   toggle('Keep yt-dlp and Deno up to date',
                       'Checks twice a day. Sites change often (YouTube needs both), and new versions keep up.',
                       s.autoUpdateTools, (v) => s.copyWith(autoUpdateTools: v)),
+                  toggle('Use yt-dlp\'s nightly builds',
+                      'Fixes for YouTube come out there first, often days before a release. Switching downloads yt-dlp again.',
+                      s.ytdlpNightly, (v) => s.copyWith(ytdlpNightly: v)),
                   Row(
                     children: [
                       Expanded(child: heading('Download tools')),
